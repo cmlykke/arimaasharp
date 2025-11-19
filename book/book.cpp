@@ -6,6 +6,7 @@
 #include "../core/global.h"
 #include "../board/board.h"
 #include "../book/book.h"
+#include <cmath>
 
 //Differences in position matter more the further advanced you are.
 static const double X_EXPAND[8] = {1.0,1.0,1.2,1.4,1.6,1.7,1.7,1.7};
@@ -13,10 +14,7 @@ static const double Y_MAPPING[8] = {0.0,1.0,2.0,3.3,4.7,6.2,7.8,9.4};
 //Max dist for a single piece
 static const double MAX_DIST = 0.5*((Y_MAPPING[7]-Y_MAPPING[0]) + X_EXPAND[7]*7.0);
 
-static double abs(double x)
-{
-  return x >= 0 ? x : -x;
-}
+// Use std::fabs for floating point and std::abs for integral types to avoid overload ambiguity
 
 //Distance function for how "far" two locations are, treating advanced locations as further
 static double locDistance(pla_t pla, loc_t loc0, loc_t loc1)
@@ -26,7 +24,7 @@ static double locDistance(pla_t pla, loc_t loc0, loc_t loc1)
   int y0 = 7-Board::GOALYDIST[pla][loc0];
   int y1 = 7-Board::GOALYDIST[pla][loc1];
 
-  double dist = abs(x0-x1)*X_EXPAND[min(y0,y1)] + abs(Y_MAPPING[y0]-Y_MAPPING[y1]);
+  double dist = std::fabs(x0-x1)*X_EXPAND[min(y0,y1)] + std::fabs(Y_MAPPING[y0]-Y_MAPPING[y1]);
   return min(MAX_DIST,dist);
 }
 
@@ -35,7 +33,7 @@ static double lowerBound(Bitmap map0, Bitmap map1)
 {
   //For every unmatched value, we need at least a distance of 1.0 to match it. For symmetry, do the xor and then divide by an extra 2.
   //And if they have different numbers of bits, then we need MAX_DIST to match the leftovers (minus 0.5 to avoid double counting unmatched values).
-  return (map1 ^ map0).countBits() / 2.0 + abs(map1.countBits() - map0.countBits()) * (MAX_DIST - 0.5);
+  return (map1 ^ map0).countBits() / 2.0 + std::abs((int)(map1.countBits() - map0.countBits())) * (MAX_DIST - 0.5);
 }
 
 //Compute the minimum distance needed to move all pieces from map0 to match map1, or vice versa
@@ -91,7 +89,7 @@ double Book::boardDistance(const Board& b0, const Board& b1, Bitmap mask)
       distForPieceType += minTotalDistance(pla,pieceMaps0[pla][piece],pieceMaps1[pla][piece],0,1000000);
 
       //Small extra distance for having any difference in position at all
-      distForPieceType += 0.5 * abs(pieceMaps0[pla][piece].countBits() - pieceMaps1[pla][piece].countBits());
+      distForPieceType += 0.5 * std::abs((int)(pieceMaps0[pla][piece].countBits() - pieceMaps1[pla][piece].countBits()));
       distForPieceType += 0.5 * (pieceMaps0[pla][piece] ^ pieceMaps1[pla][piece]).countBits();
 
       distance += PIECE_DISTANCE_SCALE[piece] * distForPieceType;
@@ -100,7 +98,7 @@ double Book::boardDistance(const Board& b0, const Board& b1, Bitmap mask)
 
   //Extra distance for having any difference in global piece placement
   {
-    distance += 5*abs(pieceMaps0[GOLD][0].countBits() - pieceMaps1[GOLD][0].countBits());
+    distance += 5*std::abs((int)(pieceMaps0[GOLD][0].countBits() - pieceMaps1[GOLD][0].countBits()));
     Bitmap diff = pieceMaps0[GOLD][0] ^ pieceMaps1[GOLD][0];
     distance += 2*diff.countBits();
     distance += (diff & Board::YINTERVAL[2][7]).countBits();
@@ -108,7 +106,7 @@ double Book::boardDistance(const Board& b0, const Board& b1, Bitmap mask)
     distance += (diff & Board::YINTERVAL[4][7]).countBits();
   }
   {
-    distance += 5*abs(pieceMaps0[SILV][0].countBits() - pieceMaps1[SILV][0].countBits());
+    distance += 5*std::abs((int)(pieceMaps0[SILV][0].countBits() - pieceMaps1[SILV][0].countBits()));
     Bitmap diff = pieceMaps0[SILV][0] ^ pieceMaps1[SILV][0];
     distance += 2*diff.countBits();
     distance += (diff & Board::YINTERVAL[0][5]).countBits();
@@ -127,7 +125,7 @@ double Book::boardDistance(const Board& b0, const Board& b1, Bitmap mask)
     {
       if(!mask.isOne(Board::TRAPLOCS[i]))
         continue;
-      distance += 4.0 * abs(b0.trapGuardCounts[pla][i] - b1.trapGuardCounts[pla][i]);
+      distance += 4.0 * std::abs(b0.trapGuardCounts[pla][i] - b1.trapGuardCounts[pla][i]);
     }
   }
 

@@ -4,7 +4,9 @@
  * Author: davidwu
  */
 
+// <cmath> is required and math calls are qualified (std::log/std::exp) for GCC/Clang portability
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include "../core/global.h"
 #include "../board/board.h"
@@ -691,7 +693,7 @@ static double computeLogProbOfWin(double coeff1, double coeff2)
   double diff = coeff1 - coeff2;
   if(diff < -40)
     return diff;
-  return -log(1.0 + exp(-diff));
+  return -std::log(1.0 + std::exp(-diff));
 }
 
 static double getPriorLogProb(const vector<vector<double>>& coeffsForFolds)
