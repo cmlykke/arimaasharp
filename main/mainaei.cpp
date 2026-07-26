@@ -362,6 +362,7 @@ int MainFuncs::aei(int argc, const char* const *argv)
   params.setOutput(&prefixStream);
   Rand rand;
   bool randomize = true;
+  eval_t randDelta = SearchParams::DEFAULT_RANDOM_DELTA;
   bool ignoreTC = false;
   bool verbose = false;
   bool evalMode = false;
@@ -507,6 +508,17 @@ int MainFuncs::aei(int argc, const char* const *argv)
         params.setNumThreads(threads);
         logMessage("Threads set to " + Global::intToString(threads));
       }
+      // Eval noise half-width: three independent samples in [-randDelta,randDelta] are added to
+      // leaf evals (approx. bell curve, stdev ~ randDelta). Default is SearchParams::DEFAULT_RANDOM_DELTA (20).
+      // Larger values weaken play without changing thinking time. Max allowed is 16383.
+      else if(*(event.inputSetOptionKey) == "randdelta" && Global::tryStringToInt(*(event.inputSetOptionValue),i))
+      {
+        int d = i;
+        if(d < 0) d = 0;
+        if(d > 16383) d = 16383;
+        randDelta = d;
+        logMessage("Randdelta set to " + Global::intToString(d));
+      }
       else if(*(event.inputSetOptionKey) == "ignoretc" && Global::tryStringToBool(*(event.inputSetOptionValue),bit))
       {
         ignoreTC = bit;
@@ -646,6 +658,7 @@ int MainFuncs::aei(int argc, const char* const *argv)
       else tc = b.player == GOLD ? goldTc : silvTc;
       asyncBot->setTC(tc);
       asyncBot->setRandomize(randomize);
+      asyncBot->setRandDelta(randDelta);
       asyncBot->setVerbose(verbose);
       if(event.inputGoPonder)
         asyncBot->ponder(b,hist);

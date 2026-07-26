@@ -27,6 +27,7 @@ class AsyncBot
   SearchParams params;
   TimeControl tc;
   bool randomize;
+  eval_t randDelta; // Eval noise half-width when randomize is true (default DEFAULT_RANDOM_DELTA)
   bool verbose;
   Rand rand;
 
@@ -65,6 +66,8 @@ class AsyncBot
   void setParams(const SearchParams& params);
   void setTC(const TimeControl& tc);
   void setRandomize(bool b);
+  // Half-width of eval noise when randomizing. Clamped to [0, 16383]. Default is SearchParams::DEFAULT_RANDOM_DELTA.
+  void setRandDelta(eval_t rDelta);
   void setVerbose(bool b);
 
   //Interrupt any previous search and start pondering from the given position,

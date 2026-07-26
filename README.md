@@ -76,3 +76,136 @@ FAQ
     cmake -G "Ninja" -DCMAKE_BUILD_TYPE=Release ..; ninja
 
 
+================================================================================
+Extended AEI API documentation
+================================================================================
+
+This build of bot_sharp still speaks the standard Arimaa Engine Interface (AEI).
+In addition, it accepts one extra `setoption` that was not part of the original
+engine release.
+
+New option: randdelta
+---------------------
+
+Syntax (AEI):
+
+    setoption name randdelta value <N>
+
+| Field | Description |
+|-------|-------------|
+| Name | `randdelta` (lowercase, same style as `depth`, `hash`, `threads`) |
+| Value | Integer `N` |
+| Allowed range | `0` … `16383` (values outside this range are clamped) |
+| Default | `20` (`SearchParams::DEFAULT_RANDOM_DELTA`) if the option is never set |
+| When it applies | Next `go` or ponder after the option is set |
+| Protocol | Unchanged otherwise; all standard AEI commands remain valid |
+
+Behavior:
+
+- With randomization enabled (the normal AEI default), the engine adds eval noise
+  at leaf positions. Three independent samples are drawn from the integer range
+  `[-N, N]` and added to the static evaluation. That yields a roughly
+  bell-shaped noise distribution with standard deviation on the order of `N`.
+- Larger `N` makes move choice less consistent and typically weaker, without
+  changing time controls, hash size, or depth limits set by the host.
+- `N = 0` still allows other randomization behavior (e.g. shuffling equal root
+  moves when randomize is on) but adds no eval noise.
+- Setting the option logs a confirmation line, e.g. `log Randdelta set to 200`.
+
+Examples:
+
+    # Default strength noise (same as omitting the option)
+    setoption name randdelta value 20
+
+    # Mildly weaker / more varied play
+    setoption name randdelta value 200
+
+    # Much weaker (large eval noise)
+    setoption name randdelta value 2000
+
+Related existing options (unchanged):
+
+- `depth`, `hash`, `threads`, time-control options (`tcmove`, `tcreserve`, …)
+- Dev builds only: `randomize` (bool) can turn randomization off entirely
+
+Implementation notes for integrators:
+
+- One executable can host many “strength levels” by sending different
+  `randdelta` values before each game or search; separate EXEs are not required.
+- The option is implemented in `main/mainaei.cpp` and applied via
+  `AsyncBot::setRandDelta` when a search starts.
+
+
+--------------------------------------------------------------------------------
+Rationale (background / design notes — not part of the AEI protocol)
+--------------------------------------------------------------------------------
+
+Why expose randdelta at all?
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The goal was to offer multiple playing strengths from a single binary that still
+follows AEI, without relying on thinking time as the handicap. Host software
+already controls the clock; strength differences must come from how the engine
+evaluates positions, not from giving weaker engines less time.
+
+Eval noise (`randDelta`) was already built into Sharp’s search. The default
+noise half-width was hard-coded to 20 whenever AEI randomization was on. Making
+that value settable is the smallest API change that:
+
+- reuses existing search code (no new evaluation or search algorithm),
+- keeps time control fully under host control,
+- allows a continuous ladder of strengths (e.g. 20 → 100 → 500 → 2000 → …),
+- avoids maintaining many separately compiled EXEs.
+
+What the noise actually does
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+On each leaf evaluation, if randomization is active and `randDelta > 0`:
+
+    d  = 2 * randDelta + 1          // width of the discrete interval
+    d2 = d * d                      // packs two base-d samples
+
+    sample1, sample2 from hash % d2  (two independent values in [0, d))
+    sample3 from the upper hash bits  (third independent value in [0, d))
+
+    eval += sample1 - randDelta
+    eval += sample2 - randDelta
+    eval += sample3 - randDelta
+
+So three samples in `[-Δ, Δ]` are summed (total noise roughly in `[-3Δ, 3Δ]`).
+The samples are derived from the position hash and the search’s random seed, so
+they are stable for a given position within a search but vary across seeds.
+
+Why the maximum is 16383
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+16383 is an implementation safety limit, not a rule of Arimaa.
+
+    16383 = 2^14 − 1
+
+If `Δ = 16383`, then:
+
+    d  = 2×16383 + 1 = 32767 = 2^15 − 1   (max positive 16-bit signed integer)
+    d² = 32767² = 1,073,676,289           (still fits in a signed 32-bit int)
+
+The original `SearchParams::setRandomize` rejects any `rDelta` outside
+`[0, 16383]` because `d` and `d2` are computed as plain `int`s. Overflowing
+`d*d` would break `hash % d2` and corrupt the packed random samples. Cap
+16383 keeps `d` at a clean power-of-two-related bound (`2^15 − 1`) and keeps
+`d²` safely inside 32-bit signed range.
+
+Even at the maximum, total noise is only on the order of ±3Δ ≈ ±49k eval
+points—already enormous compared to the default `Δ = 20`. Strength handicaps
+will normally use much smaller values.
+
+What this is not for
+~~~~~~~~~~~~~~~~~~~~
+
+- It is not a substitute for depth limits or for disabling quiescence if you need
+  true beginner-level tactical blindness; large `randdelta` mainly makes play
+  noisy and blunder-prone while still using full search structure.
+- It does not change the AEI clock options; the host still owns thinking time.
+- Values above 16383 are not supported by this sampling implementation without
+  changing the integer math in `search.cpp`.
+
+

@@ -21,6 +21,7 @@ static void runSearchThreadStatic(AsyncBot* bot)
 AsyncBot::AsyncBot(const SearchParams& params)
 :params(params),
  randomize(true),
+ randDelta(SearchParams::DEFAULT_RANDOM_DELTA),
  verbose(false),
  searcher(params),
  ponderingFromHash(0),
@@ -68,6 +69,16 @@ void AsyncBot::setRandomize(bool b)
   std::lock_guard<std::mutex> userLock(userMutex);
   std::lock_guard<std::mutex> lock(mutex);
   randomize = b;
+}
+void AsyncBot::setRandDelta(eval_t rDelta)
+{
+  std::lock_guard<std::mutex> userLock(userMutex);
+  std::lock_guard<std::mutex> lock(mutex);
+  if(rDelta < 0)
+    rDelta = 0;
+  if(rDelta > 16383)
+    rDelta = 16383;
+  randDelta = rDelta;
 }
 void AsyncBot::setVerbose(bool b)
 {
@@ -121,7 +132,7 @@ void AsyncBot::runSearchThread()
     TimeControl baseTc = tc;
     bool isVerbose = verbose;
     searcher.params = params;
-    if(randomize) searcher.params.setRandomize(true,SearchParams::DEFAULT_RANDOM_DELTA,rand.nextUInt64());
+    if(randomize) searcher.params.setRandomize(true,randDelta,rand.nextUInt64());
     else          searcher.params.setRandomize(false,0,0);
     searcher.resizeHashIfNeeded();
 
