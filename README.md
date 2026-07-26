@@ -77,15 +77,77 @@ FAQ
 
 
 ================================================================================
-Extended AEI API documentation
+Setting search depth (AEI)
+================================================================================
+
+The engine supports an AEI option that caps how deep the iterative search may go.
+The host can lower (or raise) this independently of time controls.
+
+Option: depth
+-------------
+
+Syntax (AEI):
+
+    setoption name depth value <N>
+
+| Field | Description |
+|-------|-------------|
+| Name | `depth` (lowercase) |
+| Value | Integer `N` (engine depth units used by Sharp’s iterative deepening) |
+| Default | If never set: effectively uncapped for normal play (`AUTO_DEPTH` = 96); time control usually stops the search first |
+| When it applies | Next search after the option is set (via `params.defaultMaxDepth` on the following `go` / ponder) |
+| Confirmation | Engine logs: `log Max depth set to N` |
+
+Value handling (release / non-dev build):
+
+| Input | Result |
+|-------|--------|
+| `N` in 4 … 96 | Used as the max depth |
+| `N < 4` | Raised to **4** (engine minimum) |
+| `N > 96` | Clamped to **96** (`AUTO_DEPTH`) |
+| `N ≤ 0` | Treated as **96** (`AUTO_DEPTH`) — not “search nothing” |
+
+How it interacts with time
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- Depth is a **hard cap**, not a substitute for the clock.
+- Search ends when **either** the time control expires **or** `defaultMaxDepth` is reached.
+- Same thinking time + lower `depth` → shallower, typically weaker play.
+- Plenty of time + low `depth` → the bot still stops at that depth.
+
+Examples:
+
+    # Shallow / weaker play under the same clock
+    setoption name depth value 4
+
+    # Moderate cap
+    setoption name depth value 8
+
+    # Deep cap (time will usually bind first)
+    setoption name depth value 16
+
+    # Effectively “no practical depth limit” in release (same as default uncapped behavior)
+    setoption name depth value 96
+
+Notes:
+
+- Implemented in `main/mainaei.cpp` (`setoption` handler for `"depth"`).
+- In release builds, if the requested max depth is ≤ 8, the engine may internally
+  use depth+1 with a “brief last depth” mode; the host-facing option is still `depth`.
+- Depth alone does not change eval noise; combine with `randdelta` if you want both
+  a shallower tree and noisier evaluation (see below).
+
+
+================================================================================
+Extended AEI API documentation (randdelta)
 ================================================================================
 
 This build of bot_sharp still speaks the standard Arimaa Engine Interface (AEI).
 In addition, it accepts one extra `setoption` that was not part of the original
-engine release.
+engine release: `randdelta`. (Search depth is documented separately above.)
 
-New option: randdelta
----------------------
+Option: randdelta
+-----------------
 
 Syntax (AEI):
 
